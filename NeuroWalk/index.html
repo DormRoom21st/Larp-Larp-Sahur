@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NeuroWalk — humanoids learning to walk</title>
+<style>
+  :root {
+    --surface: rgba(23, 26, 33, 0.86);
+    --surface-solid: #171a21;
+    --ink: #ffffff;
+    --ink-2: #c3c2b7;
+    --muted: #898781;
+    --grid: #2c2c2a;
+    --accent: #3987e5;
+    --accent-2: #199e70;
+    --gold: #eda100;
+    --danger: #e66767;
+    --ring: rgba(255, 255, 255, 0.10);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0d0f14; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+  #scene { position: fixed; inset: 0; display: block; }
+
+  .panel {
+    position: fixed;
+    background: var(--surface);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--ring);
+    border-radius: 12px;
+    padding: 12px 14px;
+    z-index: 10;
+  }
+
+  /* ---------- left: control panel ---------- */
+  #hud { top: 14px; left: 14px; width: 252px; }
+  #hud h1 {
+    font-size: 17px; letter-spacing: 3px; font-weight: 800;
+    background: linear-gradient(90deg, var(--accent), #7db4f0);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  #hud .sub { font-size: 10px; color: var(--muted); margin: 2px 0 10px; letter-spacing: 0.4px; }
+
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+  .stat {
+    background: rgba(255,255,255,0.04); border: 1px solid var(--ring);
+    border-radius: 8px; padding: 6px 8px;
+  }
+  .stat .k { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; }
+  .stat .v { font-size: 16px; font-weight: 700; margin-top: 1px; }
+  .stat .v small { font-size: 10px; color: var(--ink-2); font-weight: 400; }
+  #stat-best-dist .v { color: var(--gold); }
+
+  .ctl { margin: 8px 0; }
+  .ctl label { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-2); margin-bottom: 3px; }
+  .ctl label output { color: var(--ink); font-weight: 600; }
+  input[type="range"] {
+    width: 100%; height: 4px; -webkit-appearance: none; appearance: none;
+    background: var(--grid); border-radius: 2px; outline: none; cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 14px; height: 14px;
+    border-radius: 50%; background: var(--accent); border: 2px solid var(--surface-solid);
+  }
+  select {
+    width: 100%; background: rgba(255,255,255,0.06); color: var(--ink);
+    border: 1px solid var(--ring); border-radius: 6px; padding: 4px 6px; font-size: 12px;
+  }
+  .btnrow { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  button {
+    flex: 1; min-width: 70px; padding: 7px 8px; font-size: 11px; font-weight: 600;
+    color: var(--ink); background: rgba(255,255,255,0.07);
+    border: 1px solid var(--ring); border-radius: 8px; cursor: pointer;
+    transition: background 0.15s;
+  }
+  button:hover { background: rgba(255,255,255,0.14); }
+  button.primary { background: var(--accent); border-color: var(--accent); }
+  button.primary:hover { background: #5598e7; }
+  button.warn:hover { background: rgba(230, 103, 103, 0.25); }
+  .toggle { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); margin-top: 10px; cursor: pointer; user-select: none; }
+  .toggle input { accent-color: var(--accent); cursor: pointer; }
+
+  /* ---------- bottom left: fitness chart ---------- */
+  #graph-panel { left: 14px; bottom: 14px; width: 340px; }
+  #graph-panel .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  #graph-panel .title { font-size: 11px; font-weight: 700; letter-spacing: 0.6px; color: var(--ink-2); text-transform: uppercase; }
+  .legend { display: flex; gap: 10px; font-size: 10px; color: var(--ink-2); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 4px; }
+  .legend .dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+  #graph-wrap { position: relative; }
+  #graph { width: 312px; height: 128px; display: block; }
+  #graph-tip {
+    display: none; position: absolute; top: 4px; pointer-events: none;
+    background: var(--surface-solid); border: 1px solid var(--ring); border-radius: 6px;
+    font-size: 10px; line-height: 1.5; padding: 5px 8px; color: var(--ink-2); z-index: 5;
+  }
+  #graph-tip b { color: var(--ink); }
+
+  /* ---------- right: brain panel ---------- */
+  #brain-panel { top: 14px; right: 14px; width: 300px; }
+  #brain-panel .title { font-size: 11px; font-weight: 700; letter-spacing: 0.6px; color: var(--ink-2); text-transform: uppercase; margin-bottom: 2px; }
+  #brain-sub { font-size: 10px; color: var(--muted); margin-bottom: 6px; }
+  #brainviz { width: 272px; height: 300px; display: block; }
+  .hint { font-size: 10px; color: var(--muted); line-height: 1.6; margin-top: 8px; border-top: 1px solid var(--ring); padding-top: 8px; }
+  .hint b { color: var(--ink-2); }
+  .key {
+    display: inline-block; background: rgba(255,255,255,0.08); border: 1px solid var(--ring);
+    border-radius: 4px; padding: 0 5px; font-size: 9px; color: var(--ink-2);
+  }
+
+  /* ---------- toast ---------- */
+  #toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(80px);
+    background: var(--surface-solid); border: 1px solid var(--ring); border-radius: 10px;
+    padding: 10px 18px; font-size: 12px; color: var(--ink); z-index: 50;
+    transition: transform 0.25s ease; pointer-events: none;
+  }
+  #toast.show { transform: translateX(-50%) translateY(0); }
+
+  #gen-banner {
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+    font-size: 12px; font-weight: 700; letter-spacing: 2px; color: var(--ink-2);
+    background: var(--surface); border: 1px solid var(--ring); border-radius: 999px;
+    padding: 7px 18px; z-index: 10; backdrop-filter: blur(12px);
+  }
+  #gen-banner .gold { color: var(--gold); }
+
+  #loading {
+    position: fixed; inset: 0; display: flex; flex-direction: column; gap: 10px;
+    align-items: center; justify-content: center; background: #0d0f14; z-index: 100;
+    font-size: 13px; color: var(--muted); letter-spacing: 1px;
+  }
+  #loading .logo { font-size: 26px; font-weight: 800; letter-spacing: 6px; color: var(--accent); }
+</style>
+</head>
+<body data-palette="#3987e5,#199e70">
+<div id="loading"><div class="logo">NEUROWALK</div>spawning population…</div>
+<canvas id="scene"></canvas>
+
+<div id="gen-banner">GEN <span id="b-gen">1</span> · <span id="b-time">15.0</span>s · champion <span class="gold" id="b-dist">0.0m</span></div>
+
+<div class="panel" id="hud">
+  <h1>NEUROWALK</h1>
+  <div class="sub">neuroevolution gym — embodied AI</div>
+
+  <div class="stats">
+    <div class="stat"><div class="k">Generation</div><div class="v" id="stat-gen">1</div></div>
+    <div class="stat"><div class="k">Alive</div><div class="v" id="stat-alive">0<small>/0</small></div></div>
+    <div class="stat" id="stat-best-dist"><div class="k">Best distance</div><div class="v" id="stat-dist">0.0m</div></div>
+    <div class="stat"><div class="k">Best fitness ever</div><div class="v" id="stat-fit">—</div></div>
+  </div>
+
+  <div class="ctl">
+    <label>Simulation speed <output id="o-speed">1×</output></label>
+    <input type="range" id="i-speed" min="1" max="8" step="1" value="1">
+  </div>
+  <div class="ctl">
+    <label>Mutation rate <output id="o-mut">0.08</output></label>
+    <input type="range" id="i-mut" min="0.01" max="0.30" step="0.01" value="0.08">
+  </div>
+  <div class="ctl">
+    <label>Episode length <output id="o-ep">15s</output></label>
+    <input type="range" id="i-ep" min="8" max="30" step="1" value="15">
+  </div>
+  <div class="ctl">
+    <label>Population (next reset)</label>
+    <select id="i-pop">
+      <option value="1">1 walker (hill climb)</option>
+      <option value="12">12 walkers</option>
+      <option value="20" selected>20 walkers</option>
+      <option value="28">28 walkers</option>
+    </select>
+  </div>
+
+  <div class="btnrow">
+    <button id="btn-pause">⏸ Pause</button>
+    <button id="btn-skip">⏭ Skip gen</button>
+  </div>
+  <div class="btnrow">
+    <button id="btn-shake">🌀 Shake champion</button>
+  </div>
+  <div class="btnrow">
+    <button id="btn-save" class="primary">💾 Save champion</button>
+    <button id="btn-load">📂 Load latest</button>
+  </div>
+  <div class="btnrow">
+    <button id="btn-crates">🧹 Clear crates</button>
+    <button id="btn-reset" class="warn">♻ Reset evolution</button>
+  </div>
+  <label class="toggle"><input type="checkbox" id="i-follow" checked> Follow champion camera</label>
+</div>
+
+<div class="panel" id="graph-panel">
+  <div class="head">
+    <div class="title">Fitness by generation</div>
+    <div class="legend">
+      <span class="chip"><span class="dot" style="background:#3987e5"></span>best</span>
+      <span class="chip"><span class="dot" style="background:#199e70"></span>mean</span>
+    </div>
+  </div>
+  <div id="graph-wrap">
+    <canvas id="graph"></canvas>
+    <div id="graph-tip"></div>
+  </div>
+</div>
+
+<div class="panel" id="brain-panel">
+  <div class="title">Champion's brain — live</div>
+  <div id="brain-sub">24 sensors → 16 hidden → 11 joint motors</div>
+  <canvas id="brainviz"></canvas>
+  <div class="hint">
+    <b>Click a walker</b> to shove it — test its balance.<br>
+    <b>Shake champion</b> scrambles the live leader's brain<br>
+    mid-run — it must abandon its gait and improvise.<br>
+    <b>Click the ground</b> to drop a crate obstacle.<br>
+    <b>Drag</b> orbits the camera · <b>scroll</b> zooms.<br>
+    Blue = positive neuron activation, red = negative.
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.js" } }
+</script>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
